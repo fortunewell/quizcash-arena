@@ -1174,6 +1174,182 @@ document.getElementById('refcode').textContent =
 updatePoints();
 
 updateAttempts();
+ 
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+  const authForms = document.getElementById("authForms");
+  const loggedInAccount = document.getElementById("loggedInAccount");
+  const authMessage = document.getElementById("authMessage");
+
+  function message(text) {
+    authMessage.textContent = text;
+  }
+
+  function showAccount(player) {
+    authForms.style.display = "none";
+    loggedInAccount.hidden = false;
+    loggedInAccount.style.display = "block";
+
+    document.getElementById("accountUsername").textContent =
+      player.username || "Player";
+
+    document.getElementById("accountEmail").textContent =
+      player.email || "";
+
+    document.getElementById("accountPoints").textContent =
+      Number(player.points || 0).toLocaleString() + " Points";
+
+    document.getElementById("accountReferralCode").textContent =
+      player.referralCode || "Not available";
+  }
+
+  function showForms() {
+    authForms.style.display = "block";
+    loggedInAccount.hidden = true;
+    loggedInAccount.style.display = "none";
+  }
+
+  async function loadAccount() {
+    try {
+      const response = await fetch("/api/me", {
+        credentials: "same-origin"
+      });
+
+      const data = await response.json();
+
+      if (response.ok && data.success) {
+        showAccount(data.player);
+      } else {
+        showForms();
+      }
+    } catch (error) {
+      showForms();
+      message("Unable to connect. Please try again.");
+    }
+  }
+
+  // Registration
+  document.getElementById("registerForm")
+    .addEventListener("submit", async function(event) {
+
+      event.preventDefault();
+      message("Creating your account...");
+
+      const details = {
+        username: document.getElementById("registerUsername").value.trim(),
+        email: document.getElementById("registerEmail").value.trim(),
+        password: document.getElementById("registerPassword").value,
+        referralCode: document.getElementById("registerReferral").value.trim()
+      };
+
+      try {
+        const response = await fetch("/api/register", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(details)
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          message(data.error || "Registration failed.");
+          return;
+        }
+
+        this.reset();
+        showAccount(data.player);
+        message("");
+
+      } catch (error) {
+        message("Connection error. Please try again.");
+      }
+    });
+
+  // Login
+  document.getElementById("loginForm")
+    .addEventListener("submit", async function(event) {
+
+      event.preventDefault();
+      message("Logging in...");
+
+      const details = {
+        email: document.getElementById("loginEmail").value.trim(),
+        password: document.getElementById("loginPassword").value
+      };
+
+      try {
+        const response = await fetch("/api/login", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(details)
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          message(data.error || "Login failed.");
+          return;
+        }
+
+        this.reset();
+        showAccount(data.player);
+        message("");
+
+      } catch (error) {
+        message("Connection error. Please try again.");
+      }
+    });
+
+  // Logout
+  document.getElementById("logoutButton")
+    .addEventListener("click", async function() {
+
+      try {
+        const response = await fetch("/api/logout", {
+          method: "POST",
+          credentials: "same-origin"
+        });
+
+        if (response.ok) {
+          showForms();
+          message("You have logged out successfully.");
+        } else {
+          message("Logout failed. Please try again.");
+        }
+
+      } catch (error) {
+        message("Connection error. Please try again.");
+      }
+    });
+
+  // Password show/hide buttons
+  ["registerPassword", "loginPassword"].forEach(function(id) {
+
+    const input = document.getElementById(id);
+    const toggle = document.createElement("button");
+
+    toggle.type = "button";
+    toggle.textContent = "Show password";
+    toggle.style.cssText =
+      "width:auto!important;padding:7px 14px!important;margin:0 0 10px!important;font-size:13px!important;";
+
+    input.insertAdjacentElement("afterend", toggle);
+
+    toggle.addEventListener("click", function() {
+      const visible = input.type === "text";
+      input.type = visible ? "password" : "text";
+      toggle.textContent = visible ? "Show password" : "Hide password";
+    });
+  });
+
+  loadAccount();
+
+});
+</script>
 
 </script>
 
