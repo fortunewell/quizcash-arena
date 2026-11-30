@@ -339,32 +339,105 @@ added in a later development stage.
 
 <section id="account" class="hidden">
 
-<div class="card">
-<h2>👤 My Account</h2>
-<p>Account: Guest Player</p>
 
-<h3 id="accountPoints">0 Points</h3>
+<div class="card" id="accountCard">
+  <h2>👤 My Account</h2>
 
-<div class="info-row">
-<span>Withdrawal threshold</span>
-<strong>50,000 points</strong>
+  <div id="authForms">
+    <h3>Create Your Account</h3>
+
+    <form id="registerForm">
+      <input
+        type="text"
+        id="registerUsername"
+        placeholder="Choose a username"
+        minlength="3"
+        maxlength="20"
+        required
+      >
+
+      <input
+        type="email"
+        id="registerEmail"
+        placeholder="Email address"
+        required
+      >
+
+      <input
+        type="password"
+        id="registerPassword"
+        placeholder="Create password (10 characters minimum)"
+        minlength="10"
+        maxlength="128"
+        required
+      >
+
+      <input
+        type="text"
+        id="registerReferral"
+        placeholder="Referral code (optional)"
+      >
+
+      <button type="submit">Create Account</button>
+    </form>
+
+    <div class="info-row">
+      <span>Already registered?</span>
+      <strong>Log in below</strong>
+    </div>
+
+    <form id="loginForm">
+      <input
+        type="email"
+        id="loginEmail"
+        placeholder="Email address"
+        required
+      >
+
+      <input
+        type="password"
+        id="loginPassword"
+        placeholder="Your password"
+        required
+      >
+
+      <button type="submit">Log In</button>
+    </form>
+
+    <p id="authMessage" class="muted"></p>
+  </div>
+
+  <div id="loggedInAccount" hidden>
+    <p>Welcome, <strong id="accountUsername">Player</strong>!</p>
+
+    <p id="accountEmail"></p>
+
+    <h3 id="accountPoints">0 Points</h3>
+
+    <div class="info-row">
+      <span>Withdrawal threshold</span>
+      <strong>50,000 points</strong>
+    </div>
+
+    <div class="info-row">
+      <span>Cash equivalent</span>
+      <strong>$10.00</strong>
+    </div>
+
+    <div class="info-row">
+      <span>Daily earning limit</span>
+      <strong>1,000 points</strong>
+    </div>
+
+    <div class="info-row">
+      <span>Your referral code</span>
+      <strong id="accountReferralCode">Loading...</strong>
+    </div>
+
+    <button type="button" id="logoutButton">Log Out</button>
+  </div>
 </div>
 
-<div class="info-row">
-<span>Cash equivalent</span>
-<strong>$10.00</strong>
-</div>
-
-<div class="info-row">
-<span>Daily earning limit</span>
-<strong>1,000 points</strong>
-</div>
-
-<p class="muted">
-Registration, secure accounts and real withdrawals
-will be added in a later development stage.
-</p>
-</div>
 
 </section>
 
