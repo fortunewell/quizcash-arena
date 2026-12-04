@@ -1028,32 +1028,33 @@ function loadQuestion(){
 
  stopTimer();
 
- answered=false;
+ answered = false;
 
- const q=questions[current];
+ const q = questions[current];
+
+ if (!q) return;
 
  document.getElementById('progress').textContent =
- 'Question '+(current+1)+' of '+questions.length;
+  'Question ' + (current + 1) + ' of ' + questions.length;
 
- document.getElementById('question').textContent=q.q;
+ document.getElementById('question').textContent = q.q;
 
- document.getElementById('feedback').textContent='';
+ document.getElementById('feedback').textContent = '';
 
  document.getElementById('next').classList.add('hidden');
 
- const box=document.getElementById('answers');
+ const box = document.getElementById('answers');
 
- box.innerHTML='';
+ box.innerHTML = '';
 
- q.a.forEach((answer,i)=>{
+ q.a.forEach((answer, i) => {
 
-  const button=document.createElement('button');
+  const button = document.createElement('button');
 
-  button.className='option';
+  button.className = 'option';
+  button.textContent = answer;
 
-  button.textContent=answer;
-
-  button.onclick=()=>choose(i);
+  button.onclick = () => choose(i);
 
   box.appendChild(button);
 
