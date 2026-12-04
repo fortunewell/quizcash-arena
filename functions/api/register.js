@@ -20,7 +20,7 @@ async function hashPassword(password, salt) {
     {
       name: "PBKDF2",
       salt,
-      iterations: 310000,
+      iterations: 100000,
       hash: "SHA-256"
     },
     key,
@@ -97,7 +97,7 @@ export async function onRequestPost({ request, env }) {
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const saltText = btoa(String.fromCharCode(...salt));
     const passwordHash = await hashPassword(password, salt);
-    const storedHash = `pbkdf2-sha256$310000$${saltText}$${passwordHash}`;
+    const storedHash = `pbkdf2-sha256$100000$${saltText}$${passwordHash}`;
 
     await env.DB.prepare(`
       INSERT INTO players
