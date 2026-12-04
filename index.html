@@ -1066,46 +1066,82 @@ function loadQuestion(){
 // ==================================
 // ANSWER QUESTION
 // ==================================
+async function choose(i) {
 
-function choose(i){
+ if (answered || serverSubmitting) return;
 
- if(answered)return;
-
- answered=true;
+ answered = true;
+ serverSubmitting = true;
 
  stopTimer();
 
- const q=questions[current];
+ const buttons = document.querySelectorAll('.option');
 
- const buttons=document.querySelectorAll('.option');
-
- buttons.forEach((button,index)=>{
-
-  button.disabled=true;
-
-  if(index===q.c){
-   button.classList.add('correct');
-  }
-
+ buttons.forEach(button => {
+  button.disabled = true;
  });
 
- if(i===q.c){
+ try {
 
-  score+=POINTS_PER_ANSWER;
+  const response = await fetch('/api/quiz/answer', {
+   method: 'POST',
+   credentials: 'same-origin',
+   headers: {
+    'Content-Type': 'application/json'
+   },
+   body: JSON.stringify({
+    roundId: serverRoundId,
+    answerIndex: i
+   })
+  });
+
+  const data = await response.json();
+
+  if (!response.ok || !data.success) {
+   throw new Error(data.error || 'Could not submit answer.');
+  }
+
+  score = data.score;
+
+  if (data.timedOut) {
+
+   document.getElementById('feedback').textContent =
+    '⏰ Time is up! No points earned.';
+
+  } else if (data.isCorrect) {
+
+   buttons[i].classList.add('correct');
+
+   document.getElementById('feedback').textContent =
+    'Correct! +10 points 🎉';
+
+  } else {
+
+   buttons[i].classList.add('wrong');
+
+   document.getElementById('feedback').textContent =
+    'Incorrect. Keep learning!';
+
+  }
+
+  document.getElementById('next').classList.remove('hidden');
+
+ } catch (error) {
+
+  answered = false;
+
+  buttons.forEach(button => {
+   button.disabled = false;
+  });
 
   document.getElementById('feedback').textContent =
-   'Correct! +10 points 🎉';
+   error.message;
 
- }else{
+ } finally {
 
-  buttons[i].classList.add('wrong');
-
-  document.getElementById('feedback').textContent =
-   'Incorrect. Keep learning!';
+  serverSubmitting = false;
 
  }
-
- document.getElementById('next').classList.remove('hidden');
 
 }
 
