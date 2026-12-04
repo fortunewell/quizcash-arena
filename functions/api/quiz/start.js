@@ -114,7 +114,20 @@ export async function onRequestPost({ request, env }) {
     }
 
     const now = new Date();
-    const today = now.toISOString().slice(0, 10);
+
+const dateParts = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Africa/Nairobi",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit"
+}).formatToParts(now);
+
+const dateValues = {};
+for (const part of dateParts) {
+  dateValues[part.type] = part.value;
+}
+
+const today = `${dateValues.year}-${dateValues.month}-${dateValues.day}`;
     const expiresAt = new Date(
       now.getTime() + 15 * 60 * 1000
     ).toISOString();
