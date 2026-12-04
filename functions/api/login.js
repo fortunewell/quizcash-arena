@@ -12,7 +12,7 @@ async function verifyPassword(password, storedHash) {
   if (
     parts.length !== 4 ||
     parts[0] !== "pbkdf2-sha256" ||
-    parts[1] !== "310000"
+    parts[1] !== "100000"
   ) {
     return false;
   }
@@ -35,7 +35,7 @@ async function verifyPassword(password, storedHash) {
       {
         name: "PBKDF2",
         salt,
-        iterations: 310000,
+        iterations: 100000,
         hash: "SHA-256"
       },
       key,
