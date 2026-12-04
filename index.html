@@ -997,26 +997,14 @@ function startTimer(){
 
 }
 
-function timeExpired(){
+async function timeExpired(){
 
- if(answered)return;
-
- answered=true;
-
- document.querySelectorAll('.option').forEach(button=>{
-  button.disabled=true;
- });
+ if(answered || serverSubmitting)return;
 
  document.getElementById('feedback').textContent =
- '⏰ Time is up! No points earned.';
+  '⏰ Time is up!';
 
- document.getElementById('next').classList.add('hidden');
-
- timeoutAdvance=setTimeout(()=>{
-
-  nextQuestion();
-
- },1200);
+ await choose(0);
 
 }
 
