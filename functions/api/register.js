@@ -157,7 +157,11 @@ export async function onRequestPost({ request, env }) {
       }
     });
 
-  } catch (error) {
-    return json({ error: "Registration failed. Please try again." }, 500);
+    } catch (error) {
+    console.error("Registration error:", error);
+
+    return json({
+      error: error.message || "Unknown registration error."
+    }, 500);
   }
 }
