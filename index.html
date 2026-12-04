@@ -592,7 +592,10 @@ const MINIMUM_WITHDRAWAL = 50000;
 // PLAYER DATA
 // ==================================
 
-let points = Number(localStorage.getItem('qcpoints') || 0);
+let points = 0;
+let serverRoundId = null;
+let serverQuestions = [];
+let serverSubmitting = false;
 
 let current = 0;
 let score = 0;
