@@ -1156,49 +1156,66 @@ function nextQuestion(){
 
 }
 
-function finishQuiz(){
+async function finishQuiz(){
 
- const usage=getDailyUsage();
-
- const remaining=Math.max(
-  0,DAILY_LIMIT-usage.earned
- );
-
- const awarded=Math.min(score,remaining);
-
- usage.earned+=awarded;
-
- saveDailyUsage(usage);
-
- points+=awarded;
-
- updatePoints();
-
- show('result');
-
- document.getElementById('resultScore').textContent =
- 'You earned '+awarded+' points!';
-
- let message='You completed '+category+'. Great effort!';
-
- if(awarded<score){
-
-  message+=' The daily earning limit reduced your credited reward.';
-
+ if (mode === 'daily') {
+  alert('Daily Challenge rewards will be connected separately.');
+  show('home');
+  return;
  }
 
- if(awarded===0){
+ try {
 
-  message='You completed '+category+
-  ', but your daily earning limit has been reached.';
+  document.getElementById('resultScore').textContent =
+   'Processing your points...';
+
+  show('result');
+
+  const response = await fetch('/api/quiz/complete', {
+   method: 'POST',
+   credentials: 'same-origin',
+   headers: {
+    'Content-Type': 'application/json'
+   },
+   body: JSON.stringify({
+    roundId: serverRoundId
+   })
+  });
+
+  const data = await response.json();
+
+  if (!response.ok || !data.success) {
+   throw new Error(data.error || 'Could not credit your points.');
+  }
+
+  points = Number(data.balance);
+
+  document.getElementById('points').textContent =
+   points.toLocaleString() + ' Points';
+
+  document.getElementById('accountPoints').textContent =
+   points.toLocaleString() + ' Points';
+
+  document.getElementById('resultScore').textContent =
+   'You earned ' + data.pointsAwarded + ' points!';
+
+  document.getElementById('resultMessage').textContent =
+   'You completed ' + category +
+   '. Your points have been credited to your account.';
+
+  serverRoundId = null;
+
+ } catch (error) {
+
+  document.getElementById('resultScore').textContent =
+   'Points not yet confirmed';
+
+  document.getElementById('resultMessage').textContent =
+   error.message + ' Please try again or contact support.';
 
  }
-
- document.getElementById('resultMessage').textContent =
- message;
 
 }
-
 // ==================================
 // REFERRAL
 // ==================================
