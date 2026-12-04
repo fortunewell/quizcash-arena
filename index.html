@@ -835,34 +835,64 @@ function show(id){
 // ==================================
 // START CATEGORY QUIZ
 // ==================================
+async function startQuiz(type) {
 
-function startQuiz(type){
-
- if(!saveAttempt(type))return;
-
- category=type;
- mode='category';
-
- questions=prepareQuestions(banks[type]);
-
- current=0;
- score=0;
-
- const titles={
-  general:'🌍 General Knowledge',
-  science:'🔬 Science',
-  math:'➗ Mathematics',
-  tech:'💻 Technology',
-  sports:'⚽ Sports'
+ const titles = {
+  general: '🌍 General Knowledge',
+  science: '🔬 Science',
+  math: '➗ Mathematics',
+  tech: '💻 Technology',
+  sports: '⚽ Sports'
  };
 
- document.getElementById('quizTitle').textContent =
- titles[type];
+ if (!titles[type]) return;
 
- show('game');
+ stopTimer();
 
- loadQuestion();
+ if (timeoutAdvance) {
+  clearTimeout(timeoutAdvance);
+  timeoutAdvance = null;
+ }
 
+ try {
+  const response = await fetch('/api/quiz/start', {
+   method: 'POST',
+   credentials: 'same-origin',
+   headers: {
+    'Content-Type': 'application/json'
+   },
+   body: JSON.stringify({ category: type })
+  });
+
+  const data = await response.json();
+
+  if (!response.ok || !data.success) {
+   alert(data.error || 'Could not start the quiz.');
+   return;
+  }
+
+  serverRoundId = data.roundId;
+
+  serverQuestions = data.questions.map(q => ({
+   q: q.question,
+   a: q.answers
+  }));
+
+  questions = serverQuestions;
+  category = type;
+  mode = 'category';
+  current = 0;
+  score = 0;
+
+  document.getElementById('quizTitle').textContent =
+   titles[type];
+
+  show('game');
+  loadQuestion();
+
+ } catch (error) {
+  alert('Unable to connect. Please try again.');
+ }
 }
 
 // ==================================
