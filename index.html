@@ -1197,12 +1197,19 @@ document.addEventListener("DOMContentLoaded", function () {
     document.getElementById("accountEmail").textContent =
       player.email || "";
 
+    points = Number(
+      player.points_balance ?? player.points ?? 0
+    );
+
     document.getElementById("accountPoints").textContent =
-      Number(player.points || 0).toLocaleString() + " Points";
+      points.toLocaleString() + " Points";
 
     document.getElementById("accountReferralCode").textContent =
-      player.referralCode || "Not available";
-  }
+      player.referral_code || player.referralCode || "Not available";
+
+    document.getElementById("points").textContent =
+      points.toLocaleString() + " Points";
+}
 
   function showForms() {
     authForms.style.display = "block";
