@@ -801,36 +801,40 @@ async function updateDailyDisplay(){
 // CATEGORY ATTEMPT DISPLAY
 // ==================================
 
-function updateAttempts(){
+async function updateAttempts(){
 
- const usage=getDailyUsage();
+ await updateDailyDisplay();
 
- const names={
-  general:'🌍 General Knowledge',
-  science:'🔬 Science',
-  math:'➗ Mathematics',
-  tech:'💻 Technology',
-  sports:'⚽ Sports'
+ const usage = window.quizAttempts || {};
+
+ const names = {
+  general: '🌍 General Knowledge',
+  science: '🔬 Science',
+  math: '➗ Mathematics',
+  tech: '💻 Technology',
+  sports: '⚽ Sports'
  };
 
- const box=document.getElementById('attempts');
+ const box = document.getElementById('attempts');
 
- box.innerHTML='';
+ box.innerHTML = '';
 
- Object.keys(names).forEach(type=>{
+ Object.keys(names).forEach(type => {
 
-  const used=usage.counts[type]||0;
+  const used = Number(usage[type] || 0);
 
-  const row=document.createElement('p');
+  const row = document.createElement('p');
 
-  row.textContent=
-   names[type]+': '+used+' / 3 attempts used';
+  row.textContent =
+   names[type] + ': ' + used + ' / 3 attempts used';
 
   box.appendChild(row);
 
  });
 
 }
+
+
 
 // ==================================
 // NAVIGATION
