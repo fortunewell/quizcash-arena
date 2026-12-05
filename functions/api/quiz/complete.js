@@ -1,3 +1,4 @@
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -21,38 +22,28 @@ async function sha256(value) {
 
 function getToken(request) {
   const cookie = request.headers.get("Cookie") || "";
+
   const item = cookie.split(";")
     .map(x => x.trim())
     .find(x => x.startsWith("quizcash_session="));
 
   return item
-    ? decodeURIComponent(item.substring("quizcash_session=".length))
+    ? decodeURIComponent(
+        item.substring("quizcash_session=".length)
+      )
     : null;
-}
-
-function nairobiDate() {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Nairobi",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
-  }).formatToParts(new Date());
-
-  const values = {};
-  for (const part of parts) {
-    values[part.type] = part.value;
-  }
-
-  return `${values.year}-${values.month}-${values.day}`;
 }
 
 export async function onRequestPost({ request, env }) {
   try {
     if (!env.DB) {
-      return json({ error: "Database connection is not configured." }, 500);
+      return json({
+        error: "Database connection is not configured."
+      }, 500);
     }
 
     const token = getToken(request);
+
     if (!token) {
       return json({ error: "Please log in first." }, 401);
     }
@@ -71,10 +62,13 @@ export async function onRequestPost({ request, env }) {
     ).first();
 
     if (!player) {
-      return json({ error: "Please log in again." }, 401);
+      return json({
+        error: "Please log in again."
+      }, 401);
     }
 
     let body;
+
     try {
       body = await request.json();
     } catch {
@@ -89,23 +83,28 @@ export async function onRequestPost({ request, env }) {
 
     const round = await env.DB.prepare(`
       SELECT
-  id,
-  score,
-  category,
-  status,
-  points_credited,
-  date(created_at, '+3 hours') AS usage_date
-FROM quiz_rounds
-WHERE id = ? AND player_id = ?
-LIMIT 1
+        id,
+        score,
+        category,
+        status,
+        points_credited,
+        date(created_at, '+3 hours') AS usage_date
+      FROM quiz_rounds
+      WHERE id = ?
+        AND player_id = ?
+      LIMIT 1
     `).bind(roundId, player.id).first();
 
     if (!round) {
-      return json({ error: "Quiz round not found." }, 404);
+      return json({
+        error: "Quiz round not found."
+      }, 404);
     }
 
     if (round.status !== "completed") {
-      return json({ error: "Finish all 10 questions first." }, 400);
+      return json({
+        error: "Finish all 10 questions first."
+      }, 400);
     }
 
     if (round.points_credited) {
@@ -119,30 +118,58 @@ LIMIT 1
         success: true,
         alreadyCredited: true,
         pointsAwarded: 0,
-        balance: balance?.points_balance ?? 0
+        balance: balance?.points_balance ?? 0,
+        dailyLimit: 1000
       });
     }
 
     const usageDate = round.usage_date;
 
-    await env.DB.batch([
+    if (!usageDate) {
+      return json({
+        error: "Could not determine quiz date."
+      }, 500);
+    }
+
+    const results = await env.DB.batch([
+
+      // 1. Ensure the daily usage record exists.
+      env.DB.prepare(`
+        INSERT OR IGNORE INTO quiz_daily_usage
+          (player_id, usage_date, category, attempts, earned_points)
+        VALUES (?, ?, ?, 0, 0)
+      `).bind(
+        player.id,
+        usageDate,
+        round.category
+      ),
+
+      // 2. Create one credit record per quiz round.
       env.DB.prepare(`
         INSERT OR IGNORE INTO quiz_round_credits
           (round_id, player_id, points_awarded, credited)
         VALUES (?, ?, 0, 0)
       `).bind(roundId, player.id),
 
+      // 3. Calculate the remaining daily allowance.
       env.DB.prepare(`
         UPDATE quiz_round_credits
         SET
           points_awarded = MIN(
-            (SELECT score FROM quiz_rounds WHERE id = ?),
+            MAX(0, (
+              SELECT score
+              FROM quiz_rounds
+              WHERE id = ?
+                AND player_id = ?
+                AND status = 'completed'
+            )),
             MAX(
               0,
               1000 - COALESCE((
                 SELECT SUM(earned_points)
                 FROM quiz_daily_usage
-                WHERE player_id = ? AND usage_date = ?
+                WHERE player_id = ?
+                  AND usage_date = ?
               ), 0)
             )
           ),
@@ -151,52 +178,79 @@ LIMIT 1
           AND player_id = ?
           AND credited = 0
           AND EXISTS (
-            SELECT 1 FROM quiz_rounds
+            SELECT 1
+            FROM quiz_rounds
             WHERE id = ?
               AND player_id = ?
               AND status = 'completed'
               AND points_credited = 0
           )
       `).bind(
-        roundId, player.id, usageDate,
+        roundId, player.id,
+        player.id, usageDate,
         roundId, player.id,
         roundId, player.id
       ),
 
+      // 4. Update the player's balance once.
       env.DB.prepare(`
         UPDATE players
         SET points_balance = points_balance + (
           SELECT points_awarded
           FROM quiz_round_credits
-          WHERE round_id = ? AND credited = 1
+          WHERE round_id = ?
+            AND player_id = ?
+            AND credited = 1
         )
         WHERE id = ?
           AND EXISTS (
-            SELECT 1 FROM quiz_round_credits
-            WHERE round_id = ? AND credited = 1
+            SELECT 1
+            FROM quiz_round_credits
+            WHERE round_id = ?
+              AND player_id = ?
+              AND credited = 1
           )
           AND EXISTS (
-            SELECT 1 FROM quiz_rounds
-            WHERE id = ? AND points_credited = 0
+            SELECT 1
+            FROM quiz_rounds
+            WHERE id = ?
+              AND player_id = ?
+              AND points_credited = 0
           )
-      `).bind(roundId, player.id, roundId, roundId),
+      `).bind(
+        roundId, player.id,
+        player.id,
+        roundId, player.id,
+        roundId, player.id
+      ),
 
+      // 5. Update daily usage.
       env.DB.prepare(`
         UPDATE quiz_daily_usage
         SET earned_points = earned_points + (
           SELECT points_awarded
           FROM quiz_round_credits
-          WHERE round_id = ? AND credited = 1
+          WHERE round_id = ?
+            AND player_id = ?
+            AND credited = 1
         )
         WHERE player_id = ?
           AND usage_date = ?
           AND category = ?
           AND EXISTS (
-            SELECT 1 FROM quiz_rounds
-            WHERE id = ? AND points_credited = 0
+            SELECT 1
+            FROM quiz_rounds
+            WHERE id = ?
+              AND player_id = ?
+              AND points_credited = 0
           )
-      `).bind(roundId, player.id, usageDate, round.category, roundId),
+      `).bind(
+        roundId, player.id,
+        player.id, usageDate, round.category,
+        roundId, player.id
+      ),
 
+      // 6. Mark the quiz as credited.
       env.DB.prepare(`
         UPDATE quiz_rounds
         SET points_credited = 1
@@ -205,27 +259,42 @@ LIMIT 1
           AND status = 'completed'
           AND points_credited = 0
           AND EXISTS (
-            SELECT 1 FROM quiz_round_credits
-            WHERE round_id = ? AND credited = 1
+            SELECT 1
+            FROM quiz_round_credits
+            WHERE round_id = ?
+              AND player_id = ?
+              AND credited = 1
           )
-      `).bind(roundId, player.id, roundId),
+      `).bind(
+        roundId, player.id,
+        roundId, player.id
+      ),
 
+      // 7. Finalize the credit record.
       env.DB.prepare(`
         UPDATE quiz_round_credits
         SET credited = 2
         WHERE round_id = ?
+          AND player_id = ?
           AND credited = 1
           AND EXISTS (
-            SELECT 1 FROM quiz_rounds
-            WHERE id = ? AND points_credited = 1
+            SELECT 1
+            FROM quiz_rounds
+            WHERE id = ?
+              AND player_id = ?
+              AND points_credited = 1
           )
-      `).bind(roundId, roundId)
+      `).bind(
+        roundId, player.id,
+        roundId, player.id
+      )
     ]);
 
     const credit = await env.DB.prepare(`
       SELECT points_awarded, credited
       FROM quiz_round_credits
-      WHERE round_id = ? AND player_id = ?
+      WHERE round_id = ?
+        AND player_id = ?
     `).bind(roundId, player.id).first();
 
     const balance = await env.DB.prepare(`
@@ -234,13 +303,21 @@ LIMIT 1
       WHERE id = ?
     `).bind(player.id).first();
 
-    if (!credit || credit.credited !== 2) {
-      return json({ error: "Could not confirm point credit." }, 500);
+    if (!credit || credit.credited !== 2 || !balance) {
+      return json({
+        error: "Could not confirm point credit."
+      }, 500);
     }
+
+    const awardedThisRequest =
+      results[2]?.meta?.changes === 1;
 
     return json({
       success: true,
-      pointsAwarded: credit.points_awarded,
+      alreadyCredited: !awardedThisRequest,
+      pointsAwarded: awardedThisRequest
+        ? credit.points_awarded
+        : 0,
       balance: balance.points_balance,
       dailyLimit: 1000
     });
