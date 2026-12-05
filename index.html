@@ -749,28 +749,53 @@ function updatePoints(){
  localStorage.setItem('qcpoints',points);
 
  updateDailyDisplay();
+ 
 }
 
-function updateDailyDisplay(){
+async function updateDailyDisplay(){
 
- const earned=getDailyEarned();
+ try {
 
- const percentage=Math.min(
-  100,(earned/DAILY_LIMIT)*100
- );
+  const response = await fetch('/api/quiz/progress', {
+   method: 'GET',
+   credentials: 'same-origin'
+  });
 
- document.getElementById('dailyPoints').textContent =
- earned+' / '+DAILY_LIMIT;
+  const data = await response.json();
 
- document.getElementById('dailyProgress').style.width =
- percentage+'%';
+  if (!response.ok || !data.success) {
+   throw new Error(data.error || 'Could not load progress.');
+  }
 
- document.getElementById('dailyRemaining').textContent =
- earned>=DAILY_LIMIT
- ? 'You have reached your daily earning limit.'
- : (DAILY_LIMIT-earned)+' points remaining today.';
+  const earned = Number(data.earnedPoints || 0);
+  const limit = Number(data.dailyLimit || 1000);
+
+  const percentage = Math.min(
+   100,
+   (earned / limit) * 100
+  );
+
+  document.getElementById('dailyPoints').textContent =
+   earned + ' / ' + limit;
+
+  document.getElementById('dailyProgress').style.width =
+   percentage + '%';
+
+  document.getElementById('dailyRemaining').textContent =
+   earned >= limit
+    ? 'You have reached your daily earning limit.'
+    : (limit - earned) + ' points remaining today.';
+
+  window.quizAttempts = data.attempts || {};
+
+ } catch (error) {
+
+  console.error('Progress loading error:', error);
+
+ }
 
 }
+
 
 // ==================================
 // CATEGORY ATTEMPT DISPLAY
