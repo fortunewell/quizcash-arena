@@ -88,10 +88,16 @@ export async function onRequestPost({ request, env }) {
     }
 
     const round = await env.DB.prepare(`
-      SELECT id, score, category, status, points_credited
-      FROM quiz_rounds
-      WHERE id = ? AND player_id = ?
-      LIMIT 1
+      SELECT
+  id,
+  score,
+  category,
+  status,
+  points_credited,
+  date(created_at, '+3 hours') AS usage_date
+FROM quiz_rounds
+WHERE id = ? AND player_id = ?
+LIMIT 1
     `).bind(roundId, player.id).first();
 
     if (!round) {
@@ -117,7 +123,7 @@ export async function onRequestPost({ request, env }) {
       });
     }
 
-    const today = nairobiDate();
+    const usageDate = round.usage_date;
 
     await env.DB.batch([
       env.DB.prepare(`
@@ -152,7 +158,7 @@ export async function onRequestPost({ request, env }) {
               AND points_credited = 0
           )
       `).bind(
-        roundId, player.id, today,
+        roundId, player.id, usageDate,
         roundId, player.id,
         roundId, player.id
       ),
@@ -189,7 +195,7 @@ export async function onRequestPost({ request, env }) {
             SELECT 1 FROM quiz_rounds
             WHERE id = ? AND points_credited = 0
           )
-      `).bind(roundId, player.id, today, round.category, roundId),
+      `).bind(roundId, player.id, usageDate, round.category, roundId),
 
       env.DB.prepare(`
         UPDATE quiz_rounds
