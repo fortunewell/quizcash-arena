@@ -118,6 +118,7 @@ export async function onRequestPost({ request, env }) {
         success: true,
         alreadyCredited: true,
         pointsAwarded: 0,
+        referralRewarded: false,
         balance: balance?.points_balance ?? 0,
         dailyLimit: 1000
       });
@@ -133,16 +134,12 @@ export async function onRequestPost({ request, env }) {
 
     const results = await env.DB.batch([
 
-      // 1. Ensure the daily usage record exists.
+      // 1. Ensure daily usage record exists.
       env.DB.prepare(`
         INSERT OR IGNORE INTO quiz_daily_usage
           (player_id, usage_date, category, attempts, earned_points)
         VALUES (?, ?, ?, 0, 0)
-      `).bind(
-        player.id,
-        usageDate,
-        round.category
-      ),
+      `).bind(player.id, usageDate, round.category),
 
       // 2. Create one credit record per quiz round.
       env.DB.prepare(`
@@ -151,7 +148,7 @@ export async function onRequestPost({ request, env }) {
         VALUES (?, ?, 0, 0)
       `).bind(roundId, player.id),
 
-      // 3. Calculate the remaining daily allowance.
+      // 3. Calculate remaining daily allowance.
       env.DB.prepare(`
         UPDATE quiz_round_credits
         SET
@@ -192,7 +189,7 @@ export async function onRequestPost({ request, env }) {
         roundId, player.id
       ),
 
-      // 4. Update the player's balance once.
+      // 4. Update quiz player's balance.
       env.DB.prepare(`
         UPDATE players
         SET points_balance = points_balance + (
@@ -224,7 +221,7 @@ export async function onRequestPost({ request, env }) {
         roundId, player.id
       ),
 
-      // 5. Update daily usage.
+      // 5. Update daily quiz usage.
       env.DB.prepare(`
         UPDATE quiz_daily_usage
         SET earned_points = earned_points + (
@@ -250,7 +247,7 @@ export async function onRequestPost({ request, env }) {
         roundId, player.id
       ),
 
-      // 6. Mark the quiz as credited.
+      // 6. Mark quiz as credited.
       env.DB.prepare(`
         UPDATE quiz_rounds
         SET points_credited = 1
@@ -270,7 +267,7 @@ export async function onRequestPost({ request, env }) {
         roundId, player.id
       ),
 
-      // 7. Finalize the credit record.
+      // 7. Finalize quiz credit.
       env.DB.prepare(`
         UPDATE quiz_round_credits
         SET credited = 2
@@ -287,7 +284,65 @@ export async function onRequestPost({ request, env }) {
       `).bind(
         roundId, player.id,
         roundId, player.id
-      )
+      ),
+
+      // 8. Reserve a pending referral exactly once.
+      env.DB.prepare(`
+        UPDATE referrals
+        SET
+          status = 'processing',
+          reward_points = 500,
+          credited_at = CURRENT_TIMESTAMP
+        WHERE referred_player_id = ?
+          AND referrer_player_id <> ?
+          AND status = 'pending'
+          AND EXISTS (
+            SELECT 1
+            FROM quiz_rounds
+            WHERE player_id = ?
+              AND id = ?
+              AND status = 'completed'
+              AND points_credited = 1
+          )
+      `).bind(
+        player.id,
+        player.id,
+        player.id,
+        roundId
+      ),
+
+      // 9. Award 500 points to the referrer.
+      env.DB.prepare(`
+        UPDATE players
+        SET points_balance = points_balance + 500
+        WHERE id IN (
+          SELECT referrer_player_id
+          FROM referrals
+          WHERE referred_player_id = ?
+            AND status = 'processing'
+        )
+      `).bind(player.id),
+
+      // 10. Award 200 points to the new player.
+      env.DB.prepare(`
+        UPDATE players
+        SET points_balance = points_balance + 200
+        WHERE id = ?
+          AND EXISTS (
+            SELECT 1
+            FROM referrals
+            WHERE referred_player_id = ?
+              AND status = 'processing'
+          )
+      `).bind(player.id, player.id),
+
+      // 11. Complete referral reward processing.
+      env.DB.prepare(`
+        UPDATE referrals
+        SET status = 'completed'
+        WHERE referred_player_id = ?
+          AND status = 'processing'
+      `).bind(player.id)
     ]);
 
     const credit = await env.DB.prepare(`
@@ -312,17 +367,24 @@ export async function onRequestPost({ request, env }) {
     const awardedThisRequest =
       results[2]?.meta?.changes === 1;
 
+    const referralRewarded =
+      results[7]?.meta?.changes > 0;
+
     return json({
       success: true,
       alreadyCredited: !awardedThisRequest,
       pointsAwarded: awardedThisRequest
         ? credit.points_awarded
         : 0,
+      referralRewarded,
+      referralBonus: referralRewarded ? 200 : 0,
       balance: balance.points_balance,
       dailyLimit: 1000
     });
 
   } catch (error) {
+    console.error("Quiz completion error:", error);
+
     return json({
       error: "Could not complete the quiz. Please try again."
     }, 500);
