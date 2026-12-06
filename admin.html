@@ -1,0 +1,320 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuizCash Arena - Admin Dashboard</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ padding:20px;
+ background:#f2f5fb;
+ color:#17233e;
+ font-family:Arial,sans-serif
+}
+.container{max-width:950px;margin:auto}
+header{
+ background:#14264b;
+ color:white;
+ padding:22px;
+ border-radius:14px;
+ margin-bottom:20px
+}
+.card{
+ background:white;
+ padding:20px;
+ border-radius:12px;
+ margin-bottom:18px;
+ box-shadow:0 3px 12px #0000000c
+}
+input,button,textarea{
+ width:100%;
+ padding:13px;
+ margin-top:10px;
+ border-radius:8px;
+ border:1px solid #d5ddeb;
+ font-size:15px
+}
+button{
+ background:#1749a5;
+ color:white;
+ border:0;
+ font-weight:bold;
+ cursor:pointer
+}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.reject{background:#b42335}
+button.paid{background:#16804a}
+button.secondary{background:#53627b}
+.request{
+ border:1px solid #e0e6f0;
+ border-radius:10px;
+ padding:15px;
+ margin-top:14px;
+ overflow-wrap:anywhere
+}
+.status{
+ display:inline-block;
+ padding:5px 10px;
+ border-radius:20px;
+ background:#e8edf7;
+ font-size:12px;
+ font-weight:bold
+}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.actions button{margin-top:8px}
+.small{color:#68758b;font-size:13px}
+.hidden{display:none}
+#error{color:#b42335}
+#message{color:#16804a}
+@media(max-width:500px){
+ body{padding:12px}
+ .actions{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+<header>
+<h1>QuizCash Arena</h1>
+<p>Private Owner Admin Dashboard</p>
+</header>
+
+<section class="card" id="loginCard">
+<h2>Admin Login</h2>
+<p class="small">Enter your private admin password.</p>
+<input id="password" type="password" placeholder="Admin password" autocomplete="current-password">
+<button id="loginButton" onclick="login()">Log In</button>
+<p id="error"></p>
+</section>
+
+<section class="card hidden" id="dashboard">
+<h2>Withdrawal Management</h2>
+<p class="small">Review requests and record payments you have actually completed.</p>
+<button class="secondary" onclick="loadWithdrawals()">Refresh Requests</button>
+<button class="secondary" onclick="logout()">Log Out</button>
+<p id="message"></p>
+<div id="requests"></div>
+</section>
+
+</div>
+
+<script>
+const loginCard = document.getElementById("loginCard");
+const dashboard = document.getElementById("dashboard");
+const errorBox = document.getElementById("error");
+const messageBox = document.getElementById("message");
+const requestsBox = document.getElementById("requests");
+
+async function api(url, options = {}) {
+  const response = await fetch(url, {
+    credentials: "same-origin",
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.headers || {})
+    }
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(data.error || "Request failed.");
+  }
+
+  return data;
+}
+
+async function checkAdmin() {
+  try {
+    await api("/api/admin-check");
+    loginCard.classList.add("hidden");
+    dashboard.classList.remove("hidden");
+    await loadWithdrawals();
+  } catch {
+    loginCard.classList.remove("hidden");
+    dashboard.classList.add("hidden");
+  }
+}
+
+async function login() {
+  const password = document.getElementById("password").value;
+  errorBox.textContent = "";
+
+  if (!password) {
+    errorBox.textContent = "Enter your password.";
+    return;
+  }
+
+  const button = document.getElementById("loginButton");
+  button.disabled = true;
+
+  try {
+    await api("/api/admin-login", {
+      method: "POST",
+      body: JSON.stringify({ password })
+    });
+
+    document.getElementById("password").value = "";
+    await checkAdmin();
+  } catch (error) {
+    errorBox.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function loadWithdrawals() {
+  requestsBox.textContent = "Loading requests...";
+  messageBox.textContent = "";
+
+  try {
+    const data = await api("/api/admin-withdrawals");
+
+    if (!data.withdrawals.length) {
+      requestsBox.textContent = "No withdrawal requests yet.";
+      return;
+    }
+
+    requestsBox.replaceChildren();
+
+    data.withdrawals.forEach(item => {
+      const card = document.createElement("div");
+      card.className = "request";
+
+      const title = document.createElement("h3");
+      title.textContent = item.username || "Player";
+
+      const details = document.createElement("p");
+      details.textContent =
+        "Points: " + Number(item.points_requested).toLocaleString() +
+        " | Amount: $" + Number(item.amount_usd).toFixed(2);
+
+      const email = document.createElement("p");
+      email.textContent = "PayPal: " + item.paypal_email;
+
+      const status = document.createElement("span");
+      status.className = "status";
+      status.textContent = String(item.status).toUpperCase();
+
+      const date = document.createElement("p");
+      date.className = "small";
+      date.textContent = "Created: " + item.created_at;
+
+      card.append(title, details, email, status, date);
+
+      if (item.transaction_reference) {
+        const reference = document.createElement("p");
+        reference.textContent =
+          "Transaction reference: " + item.transaction_reference;
+        card.append(reference);
+      }
+
+      if (item.admin_note) {
+        const note = document.createElement("p");
+        note.textContent = "Admin note: " + item.admin_note;
+        card.append(note);
+      }
+
+      const actions = document.createElement("div");
+      actions.className = "actions";
+
+      if (item.status === "pending") {
+        actions.append(
+          makeButton("Approve", () => processRequest(item.id, "approve")),
+          makeButton("Reject and Refund", () => processRequest(item.id, "reject"), "reject")
+        );
+      }
+
+      if (item.status === "approved") {
+        const referenceInput = document.createElement("input");
+        referenceInput.placeholder = "PayPal transaction reference";
+        referenceInput.maxLength = 150;
+
+        const paidButton = makeButton("Mark as Paid", () => {
+          const reference = referenceInput.value.trim();
+          if (!reference) {
+            alert("Enter the PayPal transaction reference.");
+            return;
+          }
+
+          processRequest(item.id, "paid", reference);
+        }, "paid");
+
+        actions.append(referenceInput, paidButton);
+      }
+
+      if (actions.children.length) card.append(actions);
+      requestsBox.append(card);
+    });
+
+  } catch (error) {
+    requestsBox.textContent = error.message;
+  }
+}
+
+function makeButton(label, callback, extraClass = "") {
+  const button = document.createElement("button");
+  button.textContent = label;
+  if (extraClass) button.className = extraClass;
+  button.addEventListener("click", callback);
+  return button;
+}
+
+async function processRequest(id, action, transactionReference = "") {
+  let note = "";
+
+  if (action === "reject" &&
+      !confirm("Reject this request and refund the player's points?")) {
+    return;
+  }
+
+  if (action === "paid" &&
+      !confirm("Have you actually sent this payment through PayPal?")) {
+    return;
+  }
+
+  if (action === "approve" &&
+      !confirm("Approve this withdrawal request?")) {
+    return;
+  }
+
+  if (action === "reject" || action === "approve") {
+    note = prompt("Optional admin note:") || "";
+  }
+
+  try {
+    const data = await api("/api/admin-withdrawals", {
+      method: "POST",
+      body: JSON.stringify({
+        id,
+        action,
+        note,
+        transactionReference
+      })
+    });
+
+    messageBox.textContent = data.message;
+    await loadWithdrawals();
+  } catch (error) {
+    messageBox.textContent = error.message;
+  }
+}
+
+async function logout() {
+  try {
+    await api("/api/admin-logout", { method: "POST" });
+  } catch {}
+
+  dashboard.classList.add("hidden");
+  loginCard.classList.remove("hidden");
+  messageBox.textContent = "";
+}
+
+checkAdmin();
+</script>
+</body>
+</html>
