@@ -54,7 +54,7 @@ export async function onRequestPost({ request, env }) {
     const tokenHash = await sha256(token);
 
     const player = await env.DB.prepare(`
-      SELECT p.id, p.points_balance
+      SELECT p.id
       FROM sessions s
       JOIN players p ON p.id = s.player_id
       WHERE s.token_hash = ?
@@ -95,69 +95,42 @@ export async function onRequestPost({ request, env }) {
       paypalEmail.length > 254 ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(paypalEmail)
     ) {
-      return json({ error: "Enter a valid PayPal email address." }, 400);
+      return json({
+        error: "Enter a valid PayPal email address."
+      }, 400);
     }
 
     const amountUsd = points / 5000;
     const withdrawalId = crypto.randomUUID();
 
-    // Create the request only if the player's balance is sufficient.
-    // The following batch runs atomically in D1.
-    const results = await env.DB.batch([
-      env.DB.prepare(`
-        INSERT INTO withdrawals (
-          id,
-          player_id,
-          points_requested,
-          amount_usd,
-          paypal_email,
-          status
-        )
-        SELECT ?, id, ?, ?, ?, 'pending'
-        FROM players
-        WHERE id = ?
-          AND account_status = 'active'
-          AND points_balance >= ?
-      `).bind(
-        withdrawalId,
-        points,
-        amountUsd,
-        paypalEmail,
-        player.id,
-        points
-      ),
-
-      env.DB.prepare(`
-        UPDATE players
-        SET points_balance = points_balance - ?
-        WHERE id = ?
-          AND points_balance >= ?
-          AND EXISTS (
-            SELECT 1
-            FROM withdrawals
-            WHERE id = ?
-              AND player_id = ?
-              AND status = 'pending'
-          )
-      `).bind(
-        points,
-        player.id,
-        points,
-        withdrawalId,
-        player.id
+    // The database trigger reserves the points exactly once.
+    const result = await env.DB.prepare(`
+      INSERT INTO withdrawals (
+        id,
+        player_id,
+        points_requested,
+        amount_usd,
+        paypal_email,
+        status
       )
-    ]);
+      SELECT ?, id, ?, ?, ?, 'pending'
+      FROM players
+      WHERE id = ?
+        AND account_status = 'active'
+        AND points_balance >= ?
+    `).bind(
+      withdrawalId,
+      points,
+      amountUsd,
+      paypalEmail,
+      player.id,
+      points
+    ).run();
 
-    if (!results[0] || results[0].meta.changes !== 1) {
+    if (!result.success || result.meta.changes !== 1) {
       return json({
-        error: "You do not have enough points for this withdrawal."
+        error: "You do not have enough points for this withdrawal, or the request could not be created."
       }, 400);
-    }
-
-    if (!results[1] || results[1].meta.changes !== 1) {
-      return json({
-        error: "Withdrawal could not be completed. Please contact support."
-      }, 500);
     }
 
     return json({
@@ -174,7 +147,7 @@ export async function onRequestPost({ request, env }) {
 
   } catch (error) {
     return json({
-      error: "Could not process your withdrawal request."
+      error: "Could not process your withdrawal request. Please try again or contact support."
     }, 500);
   }
 }
