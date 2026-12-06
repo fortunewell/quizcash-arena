@@ -189,34 +189,23 @@ export async function onRequestPost({ request, env }) {
         message: "Withdrawal approved."
       });
     }
+if (action === "reject") {
+  const result = await env.DB.prepare(`
+    UPDATE withdrawals
+    SET status = 'rejected',
+        admin_note = ?,
+        updated_at = CURRENT_TIMESTAMP
+    WHERE id = ?
+      AND status IN ('pending', 'approved')
+  `).bind(adminNote, withdrawalId).run();
 
-    if (action === "reject") {
-      const results = await env.DB.batch([
-        env.DB.prepare(`
-          UPDATE players
-          SET points_balance = points_balance + (
-            SELECT points_requested
-            FROM withdrawals
-            WHERE id = ?
-              AND status IN ('pending', 'approved')
-          )
-          WHERE id = (
-            SELECT player_id
-            FROM withdrawals
-            WHERE id = ?
-              AND status IN ('pending', 'approved')
-          )
-        `).bind(id, id),
+  if (!result.meta.changes) {
+    return json({ error: "Withdrawal not found or already processed" }, 409);
+  }
 
-        env.DB.prepare(`
-          UPDATE withdrawals
-          SET status = 'rejected',
-              admin_note = ?,
-              updated_at = ?
-          WHERE id = ?
-            AND status IN ('pending', 'approved')
-        `).bind(note || null, now, id)
-      ]);
+  return json({ success: true });
+}
+    
 
       if (results[1].meta.changes !== 1) {
         return json({
