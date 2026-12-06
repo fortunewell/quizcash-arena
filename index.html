@@ -502,7 +502,44 @@ added in a later development stage.
       <strong id="accountReferralCode">Loading...</strong>
     </div>
 
-    <button type="button" id="logoutButton">Log Out</button>
+<div class="withdrawal-section">
+  <h3>💵 Request a Withdrawal</h3>
+
+  <p>Minimum: 50,000 points ($10)</p>
+  <p>Maximum: 250,000 points ($50)</p>
+  <p>Conversion: 5,000 points = $1</p>
+
+  <form id="withdrawForm">
+    <input
+      type="number"
+      id="withdrawPoints"
+      placeholder="Points to withdraw"
+      min="50000"
+      max="250000"
+      step="5000"
+      required
+    >
+
+    <input
+      type="email"
+      id="withdrawPaypalEmail"
+      placeholder="Your PayPal email"
+      required
+    >
+
+    <p id="withdrawAmount">Cash amount: $0.00</p>
+
+    <button type="submit">Submit Withdrawal Request</button>
+  </form>
+
+  <p id="withdrawMessage" class="muted"></p>
+
+  <h3>Withdrawal History</h3>
+  <div id="withdrawalHistory">
+    Loading withdrawal history...
+  </div>
+</div>
+
   </div>
 </div>
 
