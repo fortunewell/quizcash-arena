@@ -131,7 +131,9 @@ export async function onRequestGet({ request, env }) {
     });
 
   } catch (error) {
-    return json({ error: "Could not load withdrawal requests." }, 500);
+    return json({
+      error: "Could not load withdrawal requests."
+    }, 500);
   }
 }
 
@@ -189,34 +191,21 @@ export async function onRequestPost({ request, env }) {
         message: "Withdrawal approved."
       });
     }
-if (action === "reject") {
-  const result = await env.DB.prepare(`
-    UPDATE withdrawals
-    SET status = 'rejected',
-        admin_note = ?,
-        updated_at = CURRENT_TIMESTAMP
-    WHERE id = ?
-      AND status IN ('pending', 'approved')
-  `).bind(adminNote, withdrawalId).run();
 
-  if (!result.meta.changes) {
-    return json({ error: "Withdrawal not found or already processed" }, 409);
-  }
+    if (action === "reject") {
+      const result = await env.DB.prepare(`
+        UPDATE withdrawals
+        SET status = 'rejected',
+            admin_note = ?,
+            updated_at = ?
+        WHERE id = ?
+          AND status IN ('pending', 'approved')
+      `).bind(note || null, now, id).run();
 
-  return json({ success: true });
-}
-    
-
-      if (results[1].meta.changes !== 1) {
+      if (result.meta.changes !== 1) {
         return json({
           error: "Request not found or already processed."
         }, 409);
-      }
-
-      if (results[0].meta.changes !== 1) {
-        return json({
-          error: "Refund could not be confirmed. Please inspect the account before taking further action."
-        }, 500);
       }
 
       return json({
@@ -271,7 +260,7 @@ if (action === "reject") {
 
   } catch (error) {
     return json({
-      error: "Could not process the admin action. Check the request and transaction reference."
+      error: "Could not process the admin action."
     }, 500);
   }
 }
